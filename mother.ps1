@@ -24,6 +24,15 @@ function Invoke-AtualizacaoMother {
         if ($env:OFLOW_MODO_TESTE -eq '1') { Set-Content -LiteralPath $env:OFLOW_SERIAL_ARQUIVO -Value $serial -NoNewline; return }
         [Environment]::SetEnvironmentVariable('SERIAL_MOTHER', $serial, 'Machine')
     }
+    function Aplicar-MotherSecret($segredo) {
+        if ($env:OFLOW_MODO_TESTE -eq '1') { Set-Content -LiteralPath $env:OFLOW_MOTHER_SECRET_ARQUIVO -Value $segredo -NoNewline; return }
+        $chaveServico = "HKLM:\SYSTEM\CurrentControlSet\Services\$servico"
+        $variaveis = @((Get-ItemProperty -LiteralPath $chaveServico -Name Environment -ErrorAction SilentlyContinue).Environment |
+            Where-Object { $_ -and -not $_.StartsWith('MOTHER_SECRET=', [StringComparison]::OrdinalIgnoreCase) })
+        $variaveis += "MOTHER_SECRET=$segredo"
+        New-ItemProperty -LiteralPath $chaveServico -Name Environment -PropertyType MultiString -Value $variaveis -Force | Out-Null
+        Restart-Service -Name $servico
+    }
     $comandoInstalacaoNova = "`$env:CHAVE='<64 hex>'; `$env:IV='<32 hex>'; `$env:RABBITMQ='amqp://usuario:senha@servidor:5672/'; `$env:SERIAL_MOTHER='<serial do Mother>'; irm https://raw.githubusercontent.com/AndersonT90/octopus-setups/main/mother.ps1 | iex"
 
     function Passo($texto) { Write-Host ''; Write-Host "== $texto" -ForegroundColor Cyan }
@@ -38,9 +47,11 @@ function Invoke-AtualizacaoMother {
     }
 
     Write-Host ''
-    Write-Host 'OFlow Mother - instalacao e atualizacao (script rev 3)' -ForegroundColor Cyan
+    Write-Host 'OFlow Mother - instalacao e atualizacao (script rev 4)' -ForegroundColor Cyan
 
     try {
+        if ($env:MOTHER_SECRET -match "[`r`n]") { throw 'MOTHER_SECRET nao pode ter quebra de linha.' }
+
         Passo 'Versao publicada'
         $release = Invoke-RestMethod -Uri "$api/repos/$repositorio/releases/latest" -Headers @{ 'User-Agent' = 'OFlow-Setup' }
         $pacote = $release.assets | Where-Object { $_.name -like '*-windows.zip' } | Select-Object -First 1
@@ -56,6 +67,16 @@ function Invoke-AtualizacaoMother {
         Write-Host "  Versao instalada: $anterior"
         Write-Host "  Versao publicada: $versao"
         if ($anterior -like "$versao*") {
+            if ($env:MOTHER_SECRET) {
+                Passo 'MOTHER_SECRET'
+                Aplicar-MotherSecret $env:MOTHER_SECRET
+                $estado = if ($env:OFLOW_MODO_TESTE -eq '1') { 'Running' } else { (Get-Service -Name $servico).Status }
+                Write-Host "  Servico reiniciado: $estado"
+                if ($estado -ne 'Running') { throw 'O servico nao ficou em execucao depois de gravar o MOTHER_SECRET.' }
+                Write-Host ''
+                Write-Host 'MOTHER_SECRET APLICADO. Mother continua na versao publicada.' -ForegroundColor Green
+                return
+            }
             Write-Host ''
             Write-Host 'JA ESTA NA VERSAO PUBLICADA. Nada a fazer.' -ForegroundColor Green
             return
@@ -139,6 +160,10 @@ function Invoke-AtualizacaoMother {
             Push-Location $extraido
             try { & $instalador } finally { Pop-Location }
         }
+        if ($env:MOTHER_SECRET) {
+            Aplicar-MotherSecret $env:MOTHER_SECRET
+            Write-Host '  MOTHER_SECRET gravado no servico'
+        }
 
         Passo 'Verificacao'
         if (-not (Test-Path -LiteralPath $executavelDestino)) { throw 'O executavel nao chegou ao destino.' }
@@ -171,7 +196,7 @@ function Invoke-AtualizacaoMother {
         Write-Host 'Nada foi deixado pela metade. Envie esta tela para o time de desenvolvimento.'
     }
     finally {
-        Remove-Item -Path Env:CHAVE, Env:IV, Env:RABBITMQ, Env:SERIAL_MOTHER -ErrorAction SilentlyContinue
+        Remove-Item -Path Env:CHAVE, Env:IV, Env:RABBITMQ, Env:SERIAL_MOTHER, Env:MOTHER_SECRET -ErrorAction SilentlyContinue
     }
 }
 
