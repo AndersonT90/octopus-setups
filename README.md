@@ -48,6 +48,14 @@ exemplo. Os valores nao aparecem na saida; no Windows, o script apaga as variave
 sessao ao terminar. `RABBITMQ` e `SERIAL_MOTHER` tambem servem numa atualizacao, para trocar so a
 conexao da fila ou o serial.
 
+No Windows, `$env:MOTHER_SECRET` grava o segredo do handshake da licenca no servico do Mother e
+reinicia o servico, inclusive quando o Mother ja esta na versao publicada (aparece
+`MOTHER_SECRET APLICADO`). O valor nao aparece na saida:
+
+```powershell
+$env:MOTHER_SECRET = Read-Host 'MOTHER_SECRET'; irm https://raw.githubusercontent.com/AndersonT90/octopus-setups/main/mother.ps1 | iex
+```
+
 ### O que o script faz
 
 O script busca a versao publicada, confere o SHA-256, para o servico, troca o

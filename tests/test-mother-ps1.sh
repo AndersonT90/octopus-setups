@@ -30,7 +30,7 @@ derrubar_fixture() { kill "$(cat "$1/pid")" 2>/dev/null || true; }
 
 executar() {
     trabalho=$1; base=$2; shift 2
-    env -u CHAVE -u IV -u RABBITMQ -u SERIAL_MOTHER "$@" OFLOW_SERIAL_ARQUIVO="$trabalho/serial-maquina" TEMP="$trabalho" OFLOW_MODO_TESTE=1 OFLOW_API_BASE="$base" OFLOW_REPOSITORIO="teste/fixture" OFLOW_DESTINO="$trabalho/destino" \
+    env -u CHAVE -u IV -u RABBITMQ -u SERIAL_MOTHER -u MOTHER_SECRET "$@" OFLOW_SERIAL_ARQUIVO="$trabalho/serial-maquina" OFLOW_MOTHER_SECRET_ARQUIVO="$trabalho/mother-secret-servico" TEMP="$trabalho" OFLOW_MODO_TESTE=1 OFLOW_API_BASE="$base" OFLOW_REPOSITORIO="teste/fixture" OFLOW_DESTINO="$trabalho/destino" \
         pwsh -NoProfile -Command ". '$RAIZ/mother.ps1'; Write-Host 'SESSAO-VIVA'" 2>&1
 }
 
@@ -135,6 +135,38 @@ printf '{"ConnectionStrings":{"RabbitMQ":"amqp://antigo@fila.local.test/"},"Para
 saida=$(executar "$trabalho" "$base" RABBITMQ="$RABBITMQ_TESTE")
 derrubar_fixture "$trabalho"
 verificar 'atualizacao com RABBITMQ troca so a fila' "$RABBITMQ_TESTE https://gates.local.test" "$(configuracao "$trabalho")"
+
+trabalho=$(mktemp -d)
+base=$(subir_fixture "$trabalho" 9.9.9)
+mkdir -p "$trabalho/destino"
+printf '9.9.9' > "$trabalho/destino/OFlow.Mother.exe"
+saida=$(executar "$trabalho" "$base" MOTHER_SECRET='segredo-sintetico =#"')
+derrubar_fixture "$trabalho"
+verificar 'mesma versao com MOTHER_SECRET grava no servico' 'segredo-sintetico =#"' "$(cat "$trabalho/mother-secret-servico" 2>&1)"
+verificar 'mesma versao com MOTHER_SECRET avisa a aplicacao' 'MOTHER_SECRET APLICADO' "$saida"
+recusar 'nao exibe o MOTHER_SECRET' 'segredo-sintetico' "$saida"
+recusar 'mesma versao com MOTHER_SECRET nao reinstala' 'MOTHER ATUALIZADO' "$saida"
+verificar 'a sessao sobrevive a aplicacao do MOTHER_SECRET' 'SESSAO-VIVA' "$saida"
+
+trabalho=$(mktemp -d)
+base=$(subir_fixture "$trabalho" 9.9.9)
+mkdir -p "$trabalho/destino"
+printf '9.9.8' > "$trabalho/destino/OFlow.Mother.exe"
+printf '{"ConnectionStrings":{"RabbitMQ":"amqp://antigo@fila.local.test/"},"Parametros":{"Gates":"https://gates.local.test"}}' > "$trabalho/destino/appsettings.json"
+saida=$(executar "$trabalho" "$base" MOTHER_SECRET=segredo-sintetico)
+derrubar_fixture "$trabalho"
+verificar 'atualizacao com MOTHER_SECRET grava no servico' 'segredo-sintetico' "$(cat "$trabalho/mother-secret-servico" 2>&1)"
+verificar 'atualizacao com MOTHER_SECRET conclui' 'MOTHER ATUALIZADO PARA 9.9.9' "$saida"
+recusar 'atualizacao nao exibe o MOTHER_SECRET' 'segredo-sintetico' "$saida"
+
+trabalho=$(mktemp -d)
+base=$(subir_fixture "$trabalho" 9.9.9)
+mkdir -p "$trabalho/destino"
+printf '9.9.9' > "$trabalho/destino/OFlow.Mother.exe"
+saida=$(executar "$trabalho" "$base" MOTHER_SECRET="$(printf 'a\nb')")
+derrubar_fixture "$trabalho"
+verificar 'MOTHER_SECRET com quebra de linha e recusado' 'MOTHER_SECRET nao pode ter quebra de linha' "$saida"
+verificar 'recusa do MOTHER_SECRET nao grava nada' 'No such file' "$(cat "$trabalho/mother-secret-servico" 2>&1)"
 
 trabalho=$(mktemp -d)
 base=$(subir_fixture "$trabalho" 9.9.9 corromper)
