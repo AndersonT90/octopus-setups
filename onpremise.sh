@@ -12,6 +12,9 @@ erro() { printf '\nERRO: %s\n' "$1" >&2; printf 'Nada foi deixado pela metade. E
 [ "$MODO_TESTE" = 1 ] || [ "$(id -u)" -eq 0 ] || erro "Execute com sudo."
 . "${OFLOW_OS_RELEASE:-/etc/os-release}" 2>/dev/null || erro "Distribuicao nao identificada; suportado somente Ubuntu ou Debian."
 case "${ID:-}${ID_LIKE:-}" in *ubuntu*|*debian*) ;; *) erro "Suportado somente Ubuntu ou Debian; encontrado ${PRETTY_NAME:-desconhecido}." ;; esac
+ESPERA_REDE=${OFLOW_ESPERA_REDE:-60}
+baixar() { curl -fsSL --connect-timeout "$ESPERA_REDE" --speed-limit 1 --speed-time "$ESPERA_REDE" --retry 2 --retry-delay 3 "$@"; }
+
 for programa in curl jq docker; do
     command -v "$programa" >/dev/null 2>&1 || erro "Instale $programa antes de continuar."
 done
@@ -35,20 +38,20 @@ else
 fi
 
 passo 'Script publicado'
-release=$(curl -fsSL "$API/repos/$REPOSITORIO/releases/latest") || erro "Nao foi possivel consultar a release publicada."
+release=$(baixar "$API/repos/$REPOSITORIO/releases/latest") || erro "Nao foi possivel consultar a release publicada."
 tag=$(printf '%s' "$release" | jq -r '.tag_name')
 if [ "$operacao" = atualizar ]; then nome=atualizar-producao.sh; else nome=instalar-producao.sh; fi
 url=$(printf '%s' "$release" | jq -r --arg nome "$nome" '.assets[] | select(.name == $nome) | .browser_download_url')
 [ -n "$url" ] && [ "$url" != null ] || erro "A release $tag nao publica $nome."
 trabalho=$(mktemp -d /tmp/oflow-onpremise-XXXXXX)
 trap 'rm -rf "$trabalho"' EXIT
-curl -fsSL "$url" -o "$trabalho/$nome"
+baixar "$url" -o "$trabalho/$nome"
 printf '  %s: %s\n' "$tag" "$nome"
 
 passo 'Integridade'
 url_somas=$(printf '%s' "$release" | jq -r '.assets[] | select(.name | contains("SHA256SUMS")) | .browser_download_url' | head -1)
 [ -n "$url_somas" ] && [ "$url_somas" != null ] || erro "A release nao publica SHA256SUMS; execucao recusada."
-curl -fsSL "$url_somas" -o "$trabalho/SHA256SUMS.txt"
+baixar "$url_somas" -o "$trabalho/SHA256SUMS.txt"
 esperado=$(grep -F "$nome" "$trabalho/SHA256SUMS.txt" | awk '{print $1}' | head -1)
 [ -n "$esperado" ] || erro "SHA256SUMS nao lista $nome."
 obtido=$(sha256sum "$trabalho/$nome" | awk '{print $1}')
