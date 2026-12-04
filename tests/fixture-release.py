@@ -6,12 +6,14 @@ import json
 import socketserver
 import sys
 import threading
+import time
 import zipfile
 from pathlib import Path
 
 VERSAO = sys.argv[1] if len(sys.argv) > 1 else "9.9.9"
 RAIZ = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/oflow-fixture")
 CORROMPER = len(sys.argv) > 3 and sys.argv[3] == "corromper"
+TRAVAR = len(sys.argv) > 3 and sys.argv[3] == "travar"
 
 RAIZ.mkdir(parents=True, exist_ok=True)
 
@@ -61,6 +63,9 @@ class Manipulador(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(RAIZ), **kwargs)
 
     def do_GET(self):
+        if TRAVAR:
+            time.sleep(90)
+            return
         if self.path.endswith("/releases/latest"):
             corpo = json.dumps(release).encode()
             self.send_response(200)
@@ -75,7 +80,8 @@ class Manipulador(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-servidor = socketserver.TCPServer(("127.0.0.1", PORTA), Manipulador)
+servidor = socketserver.ThreadingTCPServer(("127.0.0.1", PORTA), Manipulador)
+servidor.daemon_threads = True
 threading.Thread(target=servidor.serve_forever, daemon=True).start()
 print(BASE, flush=True)
 try:

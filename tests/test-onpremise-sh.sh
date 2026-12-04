@@ -90,6 +90,11 @@ recusar 'nao executa script corrompido' 'EXECUTADO' "$saida"
 TESTES=$((TESTES + 1))
 grep -q '< /dev/tty' "$RAIZ/onpremise.sh" || falhar "onpremise.sh deve ler a confirmacao do terminal, pois em curl | bash o stdin e o proprio script"
 
+trabalho=$(mktemp -d); preparar "$trabalho" "$WSL" $'oflow_father\npostgres\n' ''; base=$(subir_fixture "$trabalho" travar)
+inicio=$SECONDS; saida=$(OFLOW_ESPERA_REDE=2 executar "$trabalho" "$base"); duracao=$((SECONDS - inicio)); derrubar_fixture "$trabalho"
+verificar 'desiste da rede travada com erro claro' 'Nao foi possivel consultar a release publicada.' "$saida"
+TESTES=$((TESTES + 1)); [ "$duracao" -lt 45 ] || falhar "rede travada segurou o script por ${duracao}s"
+
 if [ "$FALHAS" -ne 0 ]; then
     printf 'Tests: %s, Failed: %s\n' "$TESTES" "$FALHAS"
     exit 1

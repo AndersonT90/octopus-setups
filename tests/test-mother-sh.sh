@@ -124,6 +124,11 @@ if ! grep -q 'SHA256SUMS' "$RAIZ/onpremise.sh"; then
     falhar "onpremise.sh deve conferir SHA256SUMS antes de executar"
 fi
 
+trabalho=$(mktemp -d); base=$(subir_fixture "$trabalho" 9.9.9 travar)
+inicio=$SECONDS; saida=$(executar "$trabalho" "$base" OFLOW_ESPERA_REDE=2 "${PARAMETROS_NOVOS[@]}"); duracao=$((SECONDS - inicio)); derrubar_fixture "$trabalho"
+verificar 'mother.sh desiste da rede travada com erro claro' 'Nao foi possivel consultar a release publicada.' "$saida"
+TESTES=$((TESTES + 1)); [ "$duracao" -lt 45 ] || falhar "rede travada segurou o mother.sh por ${duracao}s"
+
 if [ "$FALHAS" -ne 0 ]; then
     printf 'Tests: %s, Failed: %s\n' "$TESTES" "$FALHAS"
     exit 1

@@ -18,12 +18,15 @@ passo() { printf '\n== %s\n' "$1"; }
 erro() { printf '\nERRO: %s\n' "$1" >&2; printf 'Nada foi deixado pela metade. Envie esta saida para o time de desenvolvimento.\n' >&2; exit 1; }
 
 [ "$MODO_TESTE" = 1 ] || [ "$(id -u)" -eq 0 ] || erro "Execute com sudo."
+ESPERA_REDE=${OFLOW_ESPERA_REDE:-60}
+baixar() { curl -fsSL --connect-timeout "$ESPERA_REDE" --speed-limit 1 --speed-time "$ESPERA_REDE" --retry 2 --retry-delay 3 "$@"; }
+
 for programa in curl unzip jq python3; do
     command -v "$programa" >/dev/null 2>&1 || erro "Instale $programa antes de continuar: apt-get install -y $programa"
 done
 
 passo 'Versao publicada'
-release=$(curl -fsSL "$API/repos/$REPOSITORIO/releases/latest") || erro "Nao foi possivel consultar a release publicada."
+release=$(baixar "$API/repos/$REPOSITORIO/releases/latest") || erro "Nao foi possivel consultar a release publicada."
 tag=$(printf '%s' "$release" | jq -r '.tag_name')
 url_pacote=$(printf '%s' "$release" | jq -r '.assets[] | select(.name | endswith("-linux.zip")) | .browser_download_url' | head -1)
 nome_pacote=${url_pacote##*/}
@@ -74,13 +77,13 @@ fi
 passo 'Download'
 trabalho=$(mktemp -d /tmp/oflow-mother-XXXXXX)
 trap 'rm -rf "$trabalho"' EXIT
-curl -fsSL "$url_pacote" -o "$trabalho/$nome_pacote" || erro "Falha no download do pacote."
+baixar "$url_pacote" -o "$trabalho/$nome_pacote" || erro "Falha no download do pacote."
 printf '  %s MB\n' "$(( $(stat -c %s "$trabalho/$nome_pacote") / 1048576 ))"
 
 passo 'Integridade'
 url_somas=$(printf '%s' "$release" | jq -r '.assets[] | select(.name | contains("SHA256SUMS")) | .browser_download_url' | head -1)
 [ -n "$url_somas" ] && [ "$url_somas" != null ] || erro "A release nao publica SHA256SUMS; instalacao recusada."
-curl -fsSL "$url_somas" -o "$trabalho/SHA256SUMS.txt"
+baixar "$url_somas" -o "$trabalho/SHA256SUMS.txt"
 esperado=$(grep -F "$nome_pacote" "$trabalho/SHA256SUMS.txt" | awk '{print $1}' | head -1)
 [ -n "$esperado" ] || erro "SHA256SUMS nao lista $nome_pacote."
 obtido=$(sha256sum "$trabalho/$nome_pacote" | awk '{print $1}')

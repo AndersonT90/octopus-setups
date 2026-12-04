@@ -90,6 +90,8 @@ Pre-requisitos: `curl`, `jq` e Docker acessivel ao root.
 
 | Release | Mother | Stack on-premise (atualizador) |
 | --- | --- | --- |
+| v3.17.6-2 | 3.17.6 | atualizador da v3.17.6 com `--mother-secret` (mantém o nome da imagem) |
+| v3.17.6-1 | 3.17.6 | atualizador da v3.17.6 com `--mother-secret` (substituída pela -2) |
 | v3.17.6 | 3.17.6 | scripts da v3.15.40 (mesmo SHA-256) |
 | v3.15.40 | 3.15.40 | Father 3.15.41, API 3.15.29 e Web 3.15.3 |
 
@@ -111,7 +113,9 @@ de tag anotada do repositorio do produto, com proveniencia em `provenance.json`.
 
 ## Falhas
 
-Qualquer erro para a execucao com uma linha `ERRO:` dizendo o motivo. O
+Qualquer erro para a execucao com uma linha `ERRO:` dizendo o motivo. Download
+que nao conecta ou fica parado por 60 segundos e tentado mais duas vezes e,
+se falhar, para com `ERRO:`; nunca fica esperando sem fim. O
 atualizador da stack imprime um ID de execucao para retomada (`--continuar <id>`)
 e mantem a geracao anterior para rollback (`--rollback <id>`).
 
